@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Default Risk Desk: loan default prediction</title>
+<meta name="description" content="Score a loan applicant's risk of default with LightGBM and XGBoost models, and see exactly which details drove the score.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F3F5F4;
+    --sheet: #FCFDFC;
+    --ink: #172033;
+    --ink-soft: #4A5568;
+    --rule: #CBD5D1;
+    --rule-soft: #E2E8E5;
+    --action: #2B4C7E;
+    --low: #2E7D5B;
+    --medium: #A8701A;
+    --high: #B4382F;
+    --low-tint: #E3F1EA;
+    --medium-tint: #F6EBD6;
+    --high-tint: #F6E1DE;
+    --display: "Archivo", "Arial Narrow", Arial, sans-serif;
+    --body: "Public Sans", "Segoe UI", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--body); font-size: 16px; line-height: 1.5;
+  }
+  a { color: var(--action); }
+  :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+
+  /* Top bar */
+  .bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 14px clamp(16px, 4vw, 48px); border-bottom: 1px solid var(--rule);
+    background: var(--sheet);
+  }
+  .brand { font-family: var(--display); font-weight: 800; font-stretch: 85%; font-size: 1.15rem; letter-spacing: -0.01em; }
+  .brand span { color: var(--ink-soft); font-weight: 500; }
+  .status { display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; color: var(--ink-soft); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rule); flex: none; }
+  .status[data-state="ready"] .dot { background: var(--low); }
+  .status[data-state="waking"] .dot { background: var(--medium); animation: pulse 1.4s ease-in-out infinite; }
+  .status[data-state="down"] .dot { background: var(--high); }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  /* Intro */
+  .intro { padding: clamp(28px, 5vw, 56px) clamp(16px, 4vw, 48px) 8px; max-width: 1240px; margin: 0 auto; }
+  .intro h1 {
+    font-family: var(--display); font-weight: 800; font-stretch: 78%;
+    font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 0.98; letter-spacing: -0.02em; margin: 0 0 14px;
+    max-width: 14ch;
+  }
+  .intro p { margin: 0; max-width: 62ch; color: var(--ink-soft); font-size: 1.05rem; }
+
+  /* Workspace */
+  .desk {
+    max-width: 1240px; margin: 0 auto; padding: 24px clamp(16px, 4vw, 48px) 48px;
+    display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 28px; align-items: start;
+  }
+  @media (max-width: 960px) { .desk { grid-template-columns: 1fr; } }
+
+  /* Application form */
+  .application { background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; }
+  .application-head {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    padding: 18px 22px; border-bottom: 1px solid var(--rule);
+  }
+  .application-head h2 { font-family: var(--display); font-stretch: 85%; font-size: 1.3rem; margin: 0; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn {
+    font: 500 0.875rem var(--body); color: var(--ink); background: var(--sheet);
+    border: 1px solid var(--rule); border-radius: 3px; padding: 7px 12px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--ink-soft); }
+  details { border-bottom: 1px solid var(--rule-soft); }
+  details:last-of-type { border-bottom: none; }
+  summary {
+    list-style: none; cursor: pointer; padding: 16px 22px; display: flex; align-items: baseline; gap: 10px;
+    font-family: var(--display); font-weight: 700; font-stretch: 90%; font-size: 1.02rem;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; margin-left: auto; font-weight: 500; color: var(--ink-soft); font-size: 1.2rem; }
+  details[open] summary::after { content: "−"; }
+  summary small { font-family: var(--body); font-weight: 400; font-size: 0.85rem; color: var(--ink-soft); }
+  .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; padding: 0 22px 20px; }
+  @media (max-width: 640px) {
+    .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    summary small { display: none; }
+    .submit-row > * { width: 100%; }
+    .models label { flex: 1; text-align: center; font-size: 0.8rem; padding: 8px 6px; }
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field label { font-size: 0.85rem; color: var(--ink-soft); }
+  .field .hint { font-size: 0.75rem; color: var(--ink-soft); }
+  input, select {
+    font: 500 0.95rem var(--body); color: var(--ink); width: 100%;
+    padding: 8px 10px; border: 1px solid var(--rule); border-radius: 3px; background: #FFFFFF;
+    font-variant-numeric: tabular-nums;
+  }
+  input:focus, select:focus { border-color: var(--action); }
+  .subhead { grid-column: 1 / -1; font-size: 0.85rem; color: var(--ink-soft); margin: 4px 0 -6px; }
+  .errors { margin: 0; padding: 0 22px; color: var(--high); font-size: 0.9rem; }
+  .errors li { margin-bottom: 4px; }
+  .submit-row {
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;
+    padding: 18px 22px; border-top: 1px solid var(--rule); background: var(--paper);
+  }
+  .models { display: inline-flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+  .models input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .models label { padding: 8px 12px; font-size: 0.875rem; cursor: pointer; background: var(--sheet); }
+  .models label + input + label, .models input + label ~ label { border-left: 1px solid var(--rule); }
+  .models input:checked + label { background: var(--ink); color: #FFFFFF; }
+  .models input:focus-visible + label { outline: 3px solid var(--action); outline-offset: -3px; }
+  .score-btn {
+    font: 700 1rem var(--display); font-stretch: 90%; color: #FFFFFF; background: var(--action);
+    border: none; border-radius: 3px; padding: 12px 22px; cursor: pointer; min-width: 190px;
+  }
+  .score-btn:disabled { opacity: .55; cursor: progress; }
+
+  /* Assessment */
+  .assessment {
+    position: sticky; top: 16px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px;
+    padding: 22px; min-height: 420px;
+  }
+  @media (max-width: 960px) { .assessment { position: static; } }
+  .assessment h2 { font-family: var(--display); font-stretch: 85%; font-size: 1.3rem; margin: 0 0 4px; }
+  .assessment .meta { font-size: 0.85rem; color: var(--ink-soft); margin: 0 0 18px; }
+  .empty { color: var(--ink-soft); border: 1px dashed var(--rule); border-radius: 3px; padding: 22px; text-align: left; }
+  .empty strong { color: var(--ink); display: block; margin-bottom: 6px; }
+
+  .verdict { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; margin-bottom: 20px; }
+  .stamp {
+    font-family: var(--display); font-weight: 800; font-stretch: 75%; text-transform: uppercase;
+    font-size: 1.05rem; letter-spacing: .04em; line-height: 1.05; text-align: center;
+    padding: 10px 14px; border: 3px double currentColor; border-radius: 6px; transform: rotate(-5deg);
+    color: var(--band); background: var(--band-tint); max-width: 170px;
+  }
+  .stamp.thump { animation: thump .38s cubic-bezier(.2, 1.6, .4, 1); }
+  @keyframes thump { from { transform: rotate(-5deg) scale(1.5); opacity: 0; } to { transform: rotate(-5deg) scale(1); opacity: 1; } }
+  .prob { font-family: var(--display); font-weight: 800; font-stretch: 80%; font-size: 3.4rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  .prob-label { font-size: 0.9rem; color: var(--ink-soft); }
+
+  .scale { position: relative; margin: 6px 0 30px; }
+  .scale-track { display: grid; grid-template-columns: 30fr 20fr 50fr; height: 14px; border-radius: 2px; overflow: hidden; }
+  .scale-track span:nth-child(1) { background: var(--low-tint); }
+  .scale-track span:nth-child(2) { background: var(--medium-tint); }
+  .scale-track span:nth-child(3) { background: var(--high-tint); }
+  .scale-marker { position: absolute; top: -6px; width: 2px; height: 26px; background: var(--ink); transform: translateX(-1px); transition: left .5s ease; }
+  .scale-marker::after { content: ""; position: absolute; top: -6px; left: -5px; border: 6px solid transparent; border-top-color: var(--ink); }
+  .scale-ticks { position: relative; height: 18px; font-size: 0.75rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .scale-ticks span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+  .scale-ticks span:first-child { transform: none; }
+  .scale-ticks span:last-child { transform: translateX(-100%); }
+
+  .reasons h3, .chart h3 { font-family: var(--display); font-stretch: 90%; font-size: 1.02rem; margin: 0 0 8px; }
+  .reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 22px; }
+  .reasons ul { margin: 0; padding-left: 18px; font-size: 0.92rem; }
+  .reasons li { margin-bottom: 4px; }
+  .reasons .up h3 { color: var(--high); }
+  .reasons .down h3 { color: var(--low); }
+  .chart p { font-size: 0.8rem; color: var(--ink-soft); margin: 0 0 10px; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .chart text { font-family: var(--body); }
+
+  .notice { margin-top: 14px; font-size: 0.85rem; padding: 10px 12px; border-left: 3px solid var(--medium); background: var(--medium-tint); }
+  .notice.error { border-left-color: var(--high); background: var(--high-tint); }
+
+  /* Footer */
+  footer { border-top: 1px solid var(--rule); background: var(--sheet); }
+  .foot { max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 48px); display: grid; grid-template-columns: 2fr 1fr; gap: 28px; font-size: 0.9rem; color: var(--ink-soft); }
+  @media (max-width: 760px) { .foot { grid-template-columns: 1fr; } }
+  .foot h2 { font-family: var(--display); font-stretch: 85%; font-size: 1.05rem; color: var(--ink); margin: 0 0 8px; }
+  .foot p { margin: 0 0 8px; max-width: 70ch; }
+  .foot ul { list-style: none; margin: 0; padding: 0; }
+  .foot li { margin-bottom: 6px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stamp.thump, .status[data-state="waking"] .dot { animation: none; }
+    .scale-marker { transition: none; }
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">Default Risk Desk <span>by Lazarus Mapfurira</span></div>
+  <div class="status" id="status" data-state="idle" role="status" aria-live="polite"><span class="dot"></span><span id="status-text">Connecting to the model…</span></div>
+</header>
+
+<section class="intro">
+  <h1>Will this applicant repay the loan?</h1>
+  <p>Enter an applicant's details and two gradient-boosting models estimate the chance of default, then show which details pushed the score up or down. Start with one of the example applicants or fill in your own.</p>
+</section>
+
+<main class="desk">
+  <form class="application" id="form" novalidate>
+    <div class="application-head">
+      <h2>Loan application</h2>
+      <div class="examples">
+        <button type="button" class="btn" data-example="low">Low-risk example</button>
+        <button type="button" class="btn" data-example="high">High-risk example</button>
+        <button type="button" class="btn" data-example="blank">Clear</button>
+      </div>
+    </div>
+
+    <details open>
+      <summary>Applicant<small>Personal details</small></summary>
+      <div class="fields">
+        <div class="field"><label for="housing">Housing status</label><select id="housing" name="housing"></select></div>
+        <div class="field"><label for="gender">Gender</label><select id="gender" name="gender"></select></div>
+        <div class="field"><label for="suite">Accompanied by</label><select id="suite" name="suite"></select></div>
+        <div class="field"><label for="education">Highest education</label><select id="education" name="education"></select></div>
+        <div class="field"><label for="occupation">Occupation</label><select id="occupation" name="occupation"></select></div>
+        <div class="field"><label for="relationship">Relationship status</label><select id="relationship" name="relationship"></select></div>
+        <div class="field"><label for="age">Age</label><input id="age" name="age" type="number" min="18" max="70" step="1"></div>
+        <div class="field"><label for="children">Children</label><input id="children" name="children" type="number" min="0" step="1"></div>
+        <div class="field"><label for="family">Family members</label><input id="family" name="family" type="number" min="0" step="1"></div>
+        <div class="field"><label for="car_age">Age of car (years)</label><input id="car_age" name="car_age" type="number" min="-1" step="1"><span class="hint">Use −1 for no car</span></div>
+      </div>
+    </details>
+
+    <details open>
+      <summary>Income and loan<small>Employment and the loan requested</small></summary>
+      <div class="fields">
+        <div class="field"><label for="years_employed">Years employed</label><input id="years_employed" name="years_employed" type="number" min="0" step="any"></div>
+        <div class="field"><label for="income">Annual income (USD)</label><input id="income" name="income" type="number" min="0" step="any"></div>
+        <div class="field"><label for="credit">Credit amount (USD)</label><input id="credit" name="credit" type="number" min="450" max="50000" step="any"></div>
+        <div class="field"><label for="annuity">Repayment amount (USD)</label><input id="annuity" name="annuity" type="number" min="0" max="2000" step="any"><span class="hint">The loan annuity</span></div>
+      </div>
+    </details>
+
+    <details>
+      <summary>Credit history<small>Previous applications and repayments</small></summary>
+      <div class="fields">
+        <div class="field"><label for="prev_apps">Previous applications</label><input id="prev_apps" name="prev_apps" type="number" min="0" step="1"></div>
+        <div class="field"><label for="prev_refused">Refused</label><input id="prev_refused" name="prev_refused" type="number" min="0" step="1"></div>
+        <div class="field"><label for="prev_unused">Offers not taken up</label><input id="prev_unused" name="prev_unused" type="number" min="0" step="1"></div>
+        <div class="field"><label for="prev_amt_app">Amount applied for (USD)</label><input id="prev_amt_app" name="prev_amt_app" type="number" min="0" step="any"></div>
+        <div class="field"><label for="prev_amt_credit">Amount granted (USD)</label><input id="prev_amt_credit" name="prev_amt_credit" type="number" min="0" step="any"></div>
+        <div class="field"><label for="prev_declined">Recently declined (USD)</label><input id="prev_declined" name="prev_declined" type="number" min="0" step="any"></div>
+        <div class="field"><label for="early">Early instalments</label><input id="early" name="early" type="number" min="0" step="1"></div>
+        <div class="field"><label for="partial">Partial instalments</label><input id="partial" name="partial" type="number" min="0" step="1"></div>
+        <div class="field"><label for="late">Late instalments</label><input id="late" name="late" type="number" min="0" step="1"></div>
+      </div>
+    </details>
+
+    <details>
+      <summary>Credit scores and contacts<small>Bureau scores and social circle</small></summary>
+      <div class="fields">
+        <div class="field"><label for="ext_1">Bureau score 1</label><input id="ext_1" name="ext_1" type="number" min="250" max="850" step="1"></div>
+        <div class="field"><label for="ext_2">Bureau score 2</label><input id="ext_2" name="ext_2" type="number" min="250" max="850" step="1"></div>
+        <div class="field"><label for="ext_3">Bureau score 3</label><input id="ext_3" name="ext_3" type="number" min="250" max="850" step="1"></div>
+        <p class="subhead">People in the applicant's social circle who, in the period shown, struggled to pay or defaulted (0–5)</p>
+        <div class="field"><label for="obs_60">Struggled, last 2 months</label><input id="obs_60" name="obs_60" type="number" min="0" max="5" step="1"></div>
+        <div class="field"><label for="def_60">Defaulted, last 2 months</label><input id="def_60" name="def_60" type="number" min="0" max="5" step="1"></div>
+        <div class="field"><label for="doc_3">Provided Document 3</label><select id="doc_3" name="doc_3"></select></div>
+        <div class="field"><label for="obs_30">Struggled, last month</label><input id="obs_30" name="obs_30" type="number" min="0" max="5" step="1"></div>
+        <div class="field"><label for="def_30">Defaulted, last month</label><input id="def_30" name="def_30" type="number" min="0" max="5" step="1"></div>
+      </div>
+    </details>
+
+    <details>
+      <summary>Location and stability<small>Region and how long details have been unchanged</small></summary>
+      <div class="fields">
+        <div class="field"><label for="region">Region type</label><select id="region" name="region"></select></div>
+        <div class="field"><label for="city">City density</label><select id="city" name="city"></select></div>
+        <div class="field"><label for="population">Region population</label><input id="population" name="population" type="number" min="10000" max="500000" step="any"></div>
+        <div class="field"><label for="yrs_phone">Years since phone changed</label><input id="yrs_phone" name="yrs_phone" type="number" min="0" step="any"></div>
+        <div class="field"><label for="yrs_reg">Years since property registered</label><input id="yrs_reg" name="yrs_reg" type="number" min="0" step="any"></div>
+        <div class="field"><label for="yrs_id">Years since ID issued</label><input id="yrs_id" name="yrs_id" type="number" min="0" step="any"></div>
+      </div>
+    </details>
+
+    <ul class="errors" id="errors" aria-live="polite"></ul>
+
+    <div class="submit-row">
+      <div class="models" role="radiogroup" aria-label="Model">
+        <input type="radio" name="model" id="m-lgbm" value="LightGBM" checked><label for="m-lgbm">LightGBM (AUC 0.88)</label>
+        <input type="radio" name="model" id="m-xgb" value="XGBoost"><label for="m-xgb">XGBoost (AUC 0.86)</label>
+      </div>
+      <button type="submit" class="score-btn" id="score">Score applicant</button>
+    </div>
+  </form>
+
+  <aside class="assessment" id="assessment" aria-live="polite">
+    <h2>Assessment</h2>
+    <p class="meta" id="meta">No applicant scored yet</p>
+    <div id="result">
+      <div class="empty"><strong>Score an applicant to see the assessment.</strong>The result shows the chance of default, a risk band, and the details that moved the score most.</div>
+    </div>
+    <div id="notice"></div>
+  </aside>
+</main>
+
+<footer>
+  <div class="foot">
+    <div>
+      <h2>About the models</h2>
+      <p>LightGBM (AUC 0.88) and XGBoost (AUC 0.86) trained on the <a href="https://www.kaggle.com/competitions/home-credit-default-risk">Home Credit Default Risk</a> data, combining credit history with behavioural and alternative signals such as repayment habits, social-circle defaults and affordability ratios. Explanations are exact TreeSHAP contributions in log-odds.</p>
+      <p>Risk bands: low below 30%, medium 30–49%, high from 50%, where the model predicts a default. This is a portfolio project and must not be used for real lending decisions.</p>
+    </div>
+    <div>
+      <h2>Links</h2>
+      <ul>
+        <li><a href="https://github.com/lazziemapfurira/Loan-default-prediction-app">Source code</a></li>
+        <li><a id="api-docs" href="#">API documentation</a></li>
+        <li><a href="https://loan-default-prediction-using-alternative-data.streamlit.app/">Streamlit version</a></li>
+        <li><a href="https://github.com/lazziemapfurira">GitHub profile</a></li>
+        <li><a href="https://www.linkedin.com/in/lazarusmapfurira10/">LinkedIn</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script>
+const OPTIONS = {"housing":[{"value":"Co-op apartment","label":"Co-op apartment"},{"value":"House_or_apartment","label":"House or apartment"},{"value":"Municipal apartment","label":"Municipal apartment"},{"value":" Office apartment","label":"Office apartment"},{"value":"Rented apartment","label":"Rented apartment"},{"value":"With parents","label":"With parents"}],"gender":["Male","Female"],"suite":[{"value":"Unaccompanied","label":"Unaccompanied"},{"value":"Family","label":"Family"},{"value":"Spouse_or_partner","label":"Spouse or partner"},{"value":"Other_A","label":"Other A"},{"value":"Children","label":"Children"},{"value":"Other_B","label":"Other B"},{"value":"Unknown","label":"Unknown"},{"value":"Group of people","label":"Group of people"}],"education":["Academic degree","Higher education","Incomplete higher","Lower secondary","Secondary"],"occupations":{"Academic degree":["Laborers","Cooking staff","Sales staff","Unknown","Managers","Private service staff","Core staff","Medicine staff","Drivers","Accountants","IT staff"],"Higher education":["Laborers","Cooking staff","Sales staff","Unknown","Managers","Private service staff","Core staff","High skill tech staff","Medicine staff","Drivers","Security staff","Low-skill Laborers","Accountants","Cleaning staff","Realty agents","Secretaries","Waiters/barmen staff","IT staff","HR staff"],"Incomplete higher":["Laborers","Cooking staff","Sales staff","Unknown","Managers","Private service staff","Core staff","High skill tech staff","Medicine staff","Drivers","Security staff","Low-skill Laborers","Accountants","Cleaning staff","Realty agents","Secretaries","Waiters/barmen staff","IT staff","HR staff"],"Lower secondary":["Laborers","Cooking staff","Sales staff","Unknown","Managers","Private service staff","Core staff","High skill tech staff","Medicine staff","Drivers","Security staff","Low-skill Laborers","Accountants","Cleaning staff","Waiters/barmen staff"],"Secondary":["Laborers","Cooking staff","Sales staff","Unknown","Managers","Private service staff","Core staff","High skill tech staff","Medicine staff","Drivers","Security staff","Low-skill Laborers","Accountants","Cleaning staff","Realty agents","Secretaries","Waiters/barmen staff","IT staff","HR staff"]},"relationship":["Single","Previously Married","In Relationship"],"region":["Urban","Semi - urban","Rural"],"city":["Low Density","Medium Density","High Density"],"doc_3":["Yes","No"],"examples":{"low":{"housing":"House_or_apartment","gender":"Female","suite":"Family","education":"Higher education","occupation":"Accountants","relationship":"In Relationship","age":38,"car_age":4,"children":1,"family":3,"years_employed":9.0,"income":24000,"credit":12000,"annuity":900,"prev_apps":3,"prev_refused":0,"prev_unused":0,"prev_amt_app":1000.0,"prev_amt_credit":1000.0,"prev_declined":0.0,"early":6,"partial":0,"late":0,"ext_1":720,"ext_2":740,"ext_3":700,"obs_60":0,"def_60":0,"obs_30":0,"def_30":0,"doc_3":"Yes","region":"Urban","city":"Medium Density","population":150000,"yrs_phone":3.0,"yrs_reg":8.0,"yrs_id":10.0},"high":{"housing":"Rented apartment","gender":"Male","suite":"Unaccompanied","education":"Secondary","occupation":"Laborers","relationship":"Single","age":26,"car_age":-1,"children":2,"family":3,"years_employed":1.0,"income":6000,"credit":20000,"annuity":1500,"prev_apps":5,"prev_refused":3,"prev_unused":1,"prev_amt_app":2000.0,"prev_amt_credit":1000.0,"prev_declined":1000.0,"early":0,"partial":4,"late":6,"ext_1":420,"ext_2":450,"ext_3":400,"obs_60":3,"def_60":2,"obs_30":2,"def_30":1,"doc_3":"Yes","region":"Rural","city":"High Density","population":60000,"yrs_phone":0.5,"yrs_reg":1.0,"yrs_id":2.0},"blank":{"housing":"Co-op apartment","gender":"Male","suite":"Unaccompanied","education":"Academic degree","occupation":"Laborers","relationship":"Single","age":18,"car_age":-1,"children":0,"family":0,"years_employed":0.0,"income":0,"credit":450,"annuity":0,"prev_apps":0,"prev_refused":0,"prev_unused":0,"prev_amt_app":0.0,"prev_amt_credit":0.0,"prev_declined":0.0,"early":0,"partial":0,"late":0,"ext_1":250,"ext_2":250,"ext_3":250,"obs_60":0,"def_60":0,"obs_30":0,"def_30":0,"doc_3":"Yes","region":"Urban","city":"Low Density","population":10000,"yrs_phone":0.0,"yrs_reg":0.0,"yrs_id":0.0}}};
+const API = (new URLSearchParams(location.search).get("api") || "https://loan-default-api.onrender.com").replace(/\/$/, "");
+document.getElementById("api-docs").href = API + "/docs";
+
+const $ = (id) => document.getElementById(id);
+const form = $("form");
+const NUMERIC = ["age","car_age","children","family","years_employed","income","credit","annuity","prev_apps","prev_refused","prev_unused","prev_amt_app","prev_amt_credit","prev_declined","early","partial","late","ext_1","ext_2","ext_3","obs_60","def_60","obs_30","def_30","population","yrs_phone","yrs_reg","yrs_id"];
+const BANDS = {
+  Low: { color: "var(--low)", tint: "var(--low-tint)", stamp: "Low risk" },
+  Medium: { color: "var(--medium)", tint: "var(--medium-tint)", stamp: "Review" },
+  High: { color: "var(--high)", tint: "var(--high-tint)", stamp: "High risk" },
+};
+
+function fill(id, items) {
+  const el = $(id);
+  el.innerHTML = "";
+  for (const it of items) {
+    const o = document.createElement("option");
+    o.value = typeof it === "string" ? it : it.value;
+    o.textContent = typeof it === "string" ? it : it.label;
+    el.appendChild(o);
+  }
+}
+function fillOccupations(keep) {
+  const list = OPTIONS.occupations[$("education").value] || [];
+  fill("occupation", list);
+  if (keep && list.includes(keep)) $("occupation").value = keep;
+}
+fill("housing", OPTIONS.housing); fill("gender", OPTIONS.gender); fill("suite", OPTIONS.suite);
+fill("education", OPTIONS.education); fill("relationship", OPTIONS.relationship);
+fill("region", OPTIONS.region); fill("city", OPTIONS.city); fill("doc_3", OPTIONS.doc_3);
+$("education").addEventListener("change", () => fillOccupations($("occupation").value));
+
+function load(example) {
+  const v = OPTIONS.examples[example];
+  $("education").value = v.education;
+  fillOccupations(v.occupation);
+  for (const [k, val] of Object.entries(v)) { if ($(k) && k !== "occupation") $(k).value = val; }
+  $("errors").innerHTML = "";
+}
+document.querySelectorAll("[data-example]").forEach((b) => b.addEventListener("click", () => load(b.dataset.example)));
+load("low");
+
+function values() {
+  const v = {};
+  for (const el of form.querySelectorAll("select, input[type=number]")) {
+    v[el.name] = NUMERIC.includes(el.name) ? Number(el.value) : el.value;
+  }
+  return v;
+}
+function validate(v) {
+  const errs = [];
+  for (const el of form.querySelectorAll("input[type=number]")) {
+    const label = form.querySelector(`label[for="${el.id}"]`).textContent;
+    if (el.value === "" || !el.checkValidity()) {
+      const lo = el.min !== "" ? el.min : null, hi = el.max !== "" ? el.max : null;
+      errs.push(`${label}: enter a number${lo !== null ? " from " + lo : ""}${hi !== null ? " to " + hi : ""}.`);
+    }
+  }
+  if (v.years_employed > v.age) errs.push("Years employed cannot be greater than age.");
+  if (v.prev_refused + v.prev_unused > v.prev_apps) errs.push("Refused applications and offers not taken up cannot add up to more than previous applications.");
+  return errs;
+}
+
+/* API status: free servers sleep, so wake the model as soon as the page opens */
+let ready = false;
+function setStatus(state, text) { $("status").dataset.state = state; $("status-text").textContent = text; }
+async function fetchWithTimeout(url, opts = {}, ms = 70000) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: c.signal }); } finally { clearTimeout(t); }
+}
+async function wake() {
+  const slow = setTimeout(() => setStatus("waking", "Model is waking up. The free server can take up to a minute."), 3000);
+  try {
+    const r = await fetchWithTimeout(API + "/health");
+    if (!r.ok) throw new Error();
+    ready = true; setStatus("ready", "Model ready");
+  } catch {
+    setStatus("down", "Model unavailable. Try again in a minute.");
+  } finally { clearTimeout(slow); }
+}
+wake();
+
+/* Rendering */
+const pct = (p) => (p * 100).toFixed(1) + "%";
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function fmt(x) {
+  if (Math.abs(x) >= 1e6) return x.toExponential(1);
+  if (Number.isInteger(x)) return x.toLocaleString("en-GB");
+  return (Math.abs(x) < 10 ? x.toFixed(2) : Math.round(x).toLocaleString("en-GB"));
+}
+
+function chart(factors) {
+  const top = factors.slice(0, 8);
+  const max = Math.max(...top.map((f) => Math.abs(f.impact)), 0.01);
+  const box = document.getElementById("assessment").clientWidth - 44;
+  const W = Math.max(280, Math.min(520, box));
+  const stacked = W < 460;                       // narrow screens: label above its bar
+  const labelW = stacked ? 0 : 215, rowH = stacked ? 42 : 30, barTop = stacked ? 20 : 4;
+  const mid = labelW + (W - labelW) / 2, half = (W - labelW) / 2 - 40;
+  const H = top.length * rowH + 26;
+  let rows = "";
+  top.forEach((f, i) => {
+    const y = 10 + i * rowH, w = Math.max(2, (Math.abs(f.impact) / max) * half);
+    const up = f.impact > 0, x = up ? mid : mid - w;
+    const col = up ? "var(--high)" : "var(--low)";
+    const valX = up ? mid + w + 4 : mid - w - 4;
+    const labelX = 0, anchor = "start";
+    rows += `<g><title>${esc(f.label)} = ${esc(fmt(f.value))}: ${up ? "raises" : "lowers"} risk by ${Math.abs(f.impact).toFixed(2)}</title>
+      <text x="${labelX}" y="${y + 13}" font-size="13" fill="var(--ink)" text-anchor="${anchor}">${esc(f.label)}</text>
+      <line x1="${mid}" y1="${y + barTop - 3}" x2="${mid}" y2="${y + barTop + 19}" stroke="var(--ink-soft)" stroke-width="1"></line>
+      <rect x="${x}" y="${y + barTop}" width="${w}" height="16" fill="${col}" rx="1"></rect>
+      <text x="${valX}" y="${y + barTop + 12}" font-size="11" fill="var(--ink-soft)" text-anchor="${up ? "start" : "end"}">${up ? "+" : "−"}${Math.abs(f.impact).toFixed(2)}</text></g>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Top factors behind the score">
+    ${stacked ? "" : `<line x1="${mid}" y1="4" x2="${mid}" y2="${H - 18}" stroke="var(--ink-soft)" stroke-width="1"></line>`}
+    ${rows}
+    <text x="${mid - 6}" y="${H - 4}" font-size="11" fill="var(--low)" text-anchor="end">Lowers risk</text>
+    <text x="${mid + 6}" y="${H - 4}" font-size="11" fill="var(--high)">Raises risk</text></svg>`;
+}
+
+function render(r) {
+  const band = BANDS[r.risk_band];
+  const up = r.factors.filter((f) => f.impact > 0).slice(0, 3);
+  const down = r.factors.filter((f) => f.impact < 0).slice(0, 3);
+  const list = (arr) => arr.length ? arr.map((f) => `<li>${esc(f.label)}</li>`).join("") : "<li>None</li>";
+  $("meta").textContent = `Scored with ${r.model} at ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  $("result").innerHTML = `
+    <div class="verdict" style="--band:${band.color}; --band-tint:${band.tint}">
+      <div class="stamp thump">${band.stamp}</div>
+      <div><div class="prob">${pct(r.probability)}</div><div class="prob-label">chance of default. ${esc(r.decision)}.</div></div>
+    </div>
+    <div class="scale" aria-hidden="true">
+      <div class="scale-track"><span></span><span></span><span></span></div>
+      <div class="scale-marker" style="left:${(r.probability * 100).toFixed(1)}%"></div>
+      <div class="scale-ticks"><span style="left:0">0%</span><span style="left:30%">30%</span><span style="left:50%">50% threshold</span><span style="left:100%">100%</span></div>
+    </div>
+    <div class="reasons">
+      <div class="up"><h3>Raising the risk</h3><ul>${list(up)}</ul></div>
+      <div class="down"><h3>Lowering the risk</h3><ul>${list(down)}</ul></div>
+    </div>
+    <div class="chart"><h3>Biggest influences on this score</h3><p>Bar length shows each detail's SHAP contribution in log-odds. Hover a bar for the value used.</p>${chart(r.factors)}</div>`;
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = values();
+  const errs = validate(v);
+  $("errors").innerHTML = errs.map((x) => `<li>${esc(x)}</li>`).join("");
+  if (errs.length) { $("errors").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const model = form.querySelector("input[name=model]:checked").value;
+  const btn = $("score");
+  btn.disabled = true; btn.textContent = ready ? "Scoring…" : "Waking model…";
+  $("notice").innerHTML = ready ? "" : `<p class="notice">The free server is starting up. Your result will appear here within a minute.</p>`;
+  try {
+    const res = await fetchWithTimeout(API + "/predict", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, applicant: v }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      const msg = Array.isArray(data.detail) ? data.detail.map((d) => d.msg.replace(/^Value error, /, "")).join(" ") : (data.detail || "The model rejected these details.");
+      throw new Error(msg);
+    }
+    ready = true; setStatus("ready", "Model ready");
+    $("notice").innerHTML = "";
+    render(data);
+    if (window.innerWidth <= 960) $("assessment").scrollIntoView({ behavior: "smooth" });
+  } catch (err) {
+    const msg = err.name === "AbortError" ? "The model took too long to respond. Score the applicant again." : (err.message && err.message !== "Failed to fetch" ? err.message : "Could not reach the model. Check your connection and score the applicant again.");
+    $("notice").innerHTML = `<p class="notice error">${esc(msg)}</p>`;
+  } finally {
+    btn.disabled = false; btn.textContent = "Score applicant";
+  }
+});
+</script>
+</body>
+</html>

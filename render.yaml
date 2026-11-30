@@ -1,0 +1,18 @@
+# Render Blueprint: deploys the Default Risk API as a free web service.
+# Render dashboard -> New -> Blueprint -> select this repository.
+services:
+  - type: web
+    name: loan-default-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r api/requirements.txt
+    startCommand: cd api && uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - api/**
+        - Models_/**
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
