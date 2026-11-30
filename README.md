@@ -1,85 +1,71 @@
 ![banner](images/Default_Prediction.png)
 
-Banner [source](https://banner.godori.dev/)
-
-![Python version](https://img.shields.io/badge/Python%20version-3.10%2B-lightgrey)
-![GitHub last commit](https://img.shields.io/github/last-commit/lazziemapfurira/Loan-default-prediction-app)
-![GitHub repo size](https://img.shields.io/github/repo-size/lazziemapfurira/Loan-default-prediction-app)
-![Type of ML](https://img.shields.io/badge/Type%20of%20ML-Binary%20Classification-red)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-app-FF4B4B?logo=streamlit&logoColor=white)
+![ML](https://img.shields.io/badge/ML-Binary%20classification-red)
 ![License](https://img.shields.io/badge/License-MIT-green)
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io/lazziemapfurira/Loan-default-prediction-app/main/streamli_app.py)
-[![Open Source Love](https://badges.frapsoft.com/os/v3/open-source-200x33.png?v=103)](https://github.com/ellerbrock/open-source-badges/)
-Badge [source](https://shields.io/)
+![Last commit](https://img.shields.io/github/last-commit/lazziemapfurira/Loan-default-prediction-app)
 
 # 🏦 Default Risk Prediction App
 
-A Streamlit web application that predicts loan default risk using machine learning models (XGBoost and LightGBM) with explainable AI (SHAP) capabilities.
+A Streamlit web app that estimates the probability that a loan applicant will default, using **XGBoost** and **LightGBM** models trained on behavioural and alternative data. Each prediction is explained with **SHAP**, so a credit officer can see *why* an applicant was scored as high or low risk.
 
-## App Preview
+**[▶ Open the live app](https://loandefaultalternative.streamlit.app/)** · Modelling and analysis: [Loan-default-prediction-using-alternative-data](https://github.com/lazziemapfurira/Loan-default-prediction-using-alternative-data)
 
-The application features a clean, user-friendly interface with multiple input sections for comprehensive risk assessment:
+![App preview](images/default_image.png)
 
-- Interactive web interface showing the prediction form with personal information, financial details, and SHAP explanation visualization*
+## Why it matters
+Lenders, especially those serving customers with thin credit files, need a fast and explainable way to judge default risk before approving a loan. This app turns a trained model into a tool a non-technical user can run: enter the applicant's details, get a risk probability and see the factors driving it.
 
-## Key Features
+## Features
+- **Two models:** switch between XGBoost and LightGBM in separate tabs
+- **Rich applicant profile:** personal, financial, employment, document and regional inputs
+- **Instant scoring:** a default / no-default decision and probability for each applicant
+- **Input checks:** flags impossible entries, such as years employed exceeding age
+- **Explainable AI:** a SHAP waterfall plot for every prediction
 
-- **Dual Model Architecture**: Switch between XGBoost and LightGBM models
-- **50+ Predictive Features**: Comprehensive financial and behavioral inputs
-- **Explainable AI**: Interactive SHAP waterfall plots
-- **Real-Time Predictions**: Instant risk assessment with probability scores
-- **Responsive Design**: Works on desktop and mobile devices
+## Model performance
 
-## Live Demo
+Models were trained on the [Home Credit Default Risk](https://www.kaggle.com/competitions/home-credit-default-risk) dataset and evaluated by ROC AUC.
 
-[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://loandefaultalternative.streamlit.app/)
+| Model | ROC AUC |
+|---|---|
+| LightGBM | 0.88 |
+| XGBoost | 0.86 |
 
-## Installation
+On the hold-out set, the LightGBM model achieved **90.7% accuracy** and **89.8% precision** on the default class, catching **51% of actual defaulters**. In practice, the decision threshold would be lowered to catch more defaulters, trading some precision for recall.
 
-## Run Locally
-Initialize git
+<img src="images/cm.png" width="420" alt="LightGBM confusion matrix">
 
-```bash
-git init
+## Tech stack
+Python · pandas · XGBoost · LightGBM · SHAP · Matplotlib · Streamlit
+
+## Project structure
+```
+Loan-default-prediction-app/
+├── App.py               # Streamlit app
+├── Models_/             # trained XGBoost and LightGBM models (pickled)
+├── images/              # banner, screenshots, confusion matrix
+├── .streamlit/          # app theme
+└── requirements.txt
 ```
 
-
-Clone the project
-
+## Run locally
 ```bash
 git clone https://github.com/lazziemapfurira/Loan-default-prediction-app.git
-```
-
-enter the project directory
-
-```bash
 cd Loan-default-prediction-app
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run App.py
 ```
 
-Create a conda virtual environment and install all the packages from the environment.yml (recommended)
+## Limitations and next steps
+- Recall on defaulters is moderate; tune the decision threshold against the lender's cost of a missed default compared with a declined good customer.
+- Add probability calibration so scores can be read as true default rates.
+- Monitor for data drift once the app is used on new applicants.
 
-```bash
-conda env create --prefix <env_name> --file assets/environment.yml
-```
+## Author
+**Lazarus Mapfurira**: Data Analyst, Harare · [GitHub](https://github.com/lazziemapfurira) · [LinkedIn](https://www.linkedin.com/in/lazarusmapfurira10/)
 
-Activate the conda environment
-
-```bash
-conda activate <env_name>
-```
-
-List all the packages installed
-
-```bash
-conda list
-```
-
-Start the streamlit server locally
-
-```bash
-streamlit run streamlit run app.py
-```
-
-
-
-
-
+Licensed under the [MIT License](LICENSE).
