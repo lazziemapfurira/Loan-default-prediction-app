@@ -10,7 +10,7 @@
 
 A Streamlit web app that estimates the probability that a loan applicant will default, using **XGBoost** and **LightGBM** models trained on behavioural and alternative data. Each prediction is explained with **SHAP**, so a credit officer can see *why* an applicant was scored as high or low risk.
 
-**[▶ Open the live app](https://loandefaultalternative.streamlit.app/)** · Modelling and analysis: [Loan-default-prediction-using-alternative-data](https://github.com/lazziemapfurira/Loan-default-prediction-using-alternative-data)
+**[▶ Open the live app](https://loan-default-prediction-using-alternative-data.streamlit.app/)** · Modelling and analysis: [Loan-default-prediction-using-alternative-data](https://github.com/lazziemapfurira/Loan-default-prediction-using-alternative-data)
 
 ![App preview](images/default_image.png)
 
