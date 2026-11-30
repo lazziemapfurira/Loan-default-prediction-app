@@ -1,6 +1,6 @@
 ![banner](images/Default_Prediction.png)
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-app-FF4B4B?logo=streamlit&logoColor=white)
 ![ML](https://img.shields.io/badge/ML-Binary%20classification-red)
 ![License](https://img.shields.io/badge/License-MIT-green)
@@ -12,17 +12,17 @@ A Streamlit web app that estimates the probability that a loan applicant will de
 
 **[▶ Open the live app](https://loan-default-prediction-using-alternative-data.streamlit.app/)** · Modelling and analysis: [Loan-default-prediction-using-alternative-data](https://github.com/lazziemapfurira/Loan-default-prediction-using-alternative-data)
 
-![App preview](images/default_image.png)
+![App preview](images/app_preview.png)
 
 ## Why it matters
 Lenders, especially those serving customers with thin credit files, need a fast and explainable way to judge default risk before approving a loan. This app turns a trained model into a tool a non-technical user can run: enter the applicant's details, get a risk probability and see the factors driving it.
 
 ## Features
-- **Two models:** switch between XGBoost and LightGBM in separate tabs
-- **Rich applicant profile:** personal, financial, employment, document and regional inputs
-- **Instant scoring:** a default / no-default decision and probability for each applicant
-- **Input checks:** flags impossible entries, such as years employed exceeding age
-- **Explainable AI:** a SHAP waterfall plot for every prediction
+- **Risk scorecard:** default probability, a Low / Medium / High risk band and a gauge against the 50% decision threshold
+- **Plain-English explanations:** the top factors pushing risk up and down, plus a detailed SHAP waterfall chart
+- **Two models:** switch between LightGBM and XGBoost in the sidebar
+- **Example applicants:** load a low-risk or high-risk applicant in one click, or clear the form
+- **Input checks:** flags impossible entries (for example, years employed greater than age), and only offers occupations the model was trained on for each education level
 
 ## Model performance
 
