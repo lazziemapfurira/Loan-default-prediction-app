@@ -10,7 +10,7 @@
 
 A Streamlit web app that estimates the probability that a loan applicant will default, using **XGBoost** and **LightGBM** models trained on behavioural and alternative data. Each prediction is explained with **SHAP**, so a credit officer can see *why* an applicant was scored as high or low risk.
 
-**[▶ Open the web app](https://lazziemapfurira.github.io/Loan-default-prediction-app/)** · [Streamlit version](https://loan-default-prediction-using-alternative-data.streamlit.app/) · [API docs](https://loan-default-api.onrender.com/docs) · Modelling and analysis: [Loan-default-prediction-using-alternative-data](https://github.com/lazziemapfurira/Loan-default-prediction-using-alternative-data)
+**[▶ Open the web app](https://lazziemapfurira.github.io/Loan-default-prediction-app/)** · [Streamlit version](https://loan-default-prediction-using-alternative-data.streamlit.app/) · [API docs](https://loan-default-api-jzox.onrender.com/docs) · Modelling and analysis: [Loan-default-prediction-using-alternative-data](https://github.com/lazziemapfurira/Loan-default-prediction-using-alternative-data)
 
 ![App preview](images/app_preview.png)
 
@@ -50,7 +50,7 @@ The project is served in two ways from the same trained models:
 
 Example request:
 ```bash
-curl -X POST https://loan-default-api.onrender.com/predict \
+curl -X POST https://loan-default-api-jzox.onrender.com/predict \
   -H "Content-Type: application/json" \
   -d '{"model": "LightGBM", "applicant": { ... }}'
 ```
